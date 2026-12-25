@@ -86,8 +86,9 @@ clone of the fork.
 1. Hand test on the handheld: overlay on Insert, SGSR 2 / FSR selectable, and
    10-launch boot reliability vs Sloptiscaler (which boots ~1 in 10). Collect
    OptiScaler.log from any failed launch.
-2. NPU upscaling: see `docs/npu-plan.md` (DroidDeck's QNN upscaler, seam protocol, phased
-   plan). First step is checking on the device that Armada exposes FastRPC/CDSP.
+2. NPU upscaling: see `docs/npu-plan.md`. Armada exposes the Odin 3 NPU (FastRPC/cDSP since
+   2026-12-06) and Vela (zrprod9-cmyk/vela) already runs FSR 4 and frame generation on it with
+   its own OptiScaler fork. Next: compare Vela with this build on the device.
 3. Later: build FSR 2/3 libs from source; optional Windows/MSVC A/B build;
    maybe HelixSR integration (closed-source x64 DLL under a no-redistribution
    licence: would need porting HelixSR-Scaler's GPL integration as a patch and

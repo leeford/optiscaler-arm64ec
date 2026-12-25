@@ -1,6 +1,7 @@
 # Using the Odin 3's NPU: notes and plan
 
-Status: research only (2026-12-25). Nothing here is built yet.
+Status: research only (2026-12-25). Nothing here is built yet. Short version: Armada already
+exposes the Odin 3 NPU, and Vela already uses it; try Vela before building anything.
 
 ## What DroidDeck does
 
@@ -61,17 +62,39 @@ Phases, cheapest first:
    `libcdsprpc.so` on Linux, and QAIRT ships Linux aarch64 host libraries.
 3. **Frame generation** (Lossless Scaling's motion estimation on the NPU), later, if it is wanted.
 
-## The blocker to check first: does Armada expose the NPU at all?
+## Armada already exposes the NPU (checked in its source, 2026-12-25)
 
-Android gives apps the NPU through `/dev/fastrpc-cdsp` and the vendor's `libcdsprpc.so`.
-Armada is a different kernel. If its kernel does not boot the CDSP (the DSP the NPU belongs
-to) and provide the FastRPC device, phase 2 is impossible, whatever we build. On the handheld:
+[armada-os/armada](https://github.com/armada-os/armada) `022f5c6` (2026-12-06, "ship FastRPC and
+cDSP runtime for NPU offload"): Fedora's `fastrpc` 1.0.10 (with the unversioned `libcdsprpc.so`),
+the system dma-heap built into the kernel, the `armada` user in the `fastrpc` group for
+`/dev/fastrpc-cdsp`, and the unsigned-PD DSP runtime per device. **Odin 3 and Odin 3 Portal
+(CDSP.HT.3.1-00847.1) are listed and were tested.** Kernel FastRPC fixes followed on
+2026-12-20 and 2026-12-24.
 
-```bash
-ls -l /dev/fastrpc-* /dev/dma_heap/ 2>&1; for r in /sys/class/remoteproc/remoteproc*; do echo "$r $(cat $r/name) $(cat $r/state)"; done; uname -r
-```
+## Vela already does this on Armada
 
-Wanted: a `fastrpc-cdsp` device, and a remoteproc named like `cdsp` in state `running`.
+[zrprod9-cmyk/vela](https://github.com/zrprod9-cmyk/vela) (GPL-3.0, Vela 0.33.0 on
+2026-12-25) is a Decky plugin for Armada that runs FSR 4 (full and fast), SGSR, a "universal"
+upscaler for games without one, and 2x-4x frame generation on the Hexagon NPU. Its device
+table lists the **Odin 3 as supported**. It ships:
+
+- its own ARM64EC OptiScaler fork (`fork/base-b`): 81 patches on mainline `6de775c`
+  (2026-11-24, 123 commits behind master on 2026-12-25), refreshed by hand;
+- an NPU service (`npu/`, a systemd sysext) and Vulkan layers (`npu-layer/`, `provider/`).
+
+So the device-side work in phase 2 above is already done by Vela. What differs from this repo:
+Vela tracks mainline by hand, while this repo follows it daily.
+
+## Recommended next steps
+
+1. Try Vela on the Odin 3 as it is, against this repo's build on the same games: speed, image
+   quality and boot reliability. Use one or the other per game: both install `OptiScaler.dll`.
+2. If Vela's NPU results are worth having but its OptiScaler lags, choose between:
+   - **contributing upstream** to Vela: offer this repo's daily sync, conflict alerts and clang-cl
+     Linux build, so its fork stays current (least ongoing work for us);
+   - **porting Vela's NPU patches into this series**: about 60 of its 81 patches, many tied to its
+     own base and build fixes, so a large one-off job and more conflicts every week.
+3. Only if neither works out: the DroidDeck-layer route described above.
 
 ## Open questions
 
