@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: nydal91 <nydal91@hotmail.com>
 Date: Fri, 6 Nov 2026 11:32:45 +0100
-Subject: [PATCH 11/18] Run Vulkan evaluates made inside a render pass after it
+Subject: [PATCH 11/19] Run Vulkan evaluates made inside a render pass after it
  ends
 
 Unity's plugin events reach NGX on a secondary command buffer continuing
@@ -23,11 +23,11 @@ Claude-Session: https://claude.ai/code/session_01A9WqnwGsLAcGJXd49N2pes
  create mode 100644 OptiScaler/hooks/Vulkan_DeferredEvaluate.h
 
 diff --git a/OptiScaler/NVNGX_Parameter.cpp b/OptiScaler/NVNGX_Parameter.cpp
-index e322816..a8746be 100644
+index 3c095c6..f2dc11f 100644
 --- a/OptiScaler/NVNGX_Parameter.cpp
 +++ b/OptiScaler/NVNGX_Parameter.cpp
-@@ -357,6 +357,12 @@ void NVNGX_Parameters::Reset()
-     LOG_DEBUG("End");
+@@ -390,6 +390,12 @@ void NVNGX_Parameters::CopyTo(NVSDK_NGX_Parameter* target) const
+     }
  }
  
 +void NVNGX_Parameters::CopyValuesFrom(const NVNGX_Parameters& other)
@@ -40,7 +40,7 @@ index e322816..a8746be 100644
  {
      const std::lock_guard<std::mutex> lock(m_mutex);
 diff --git a/OptiScaler/NVNGX_Parameter.h b/OptiScaler/NVNGX_Parameter.h
-index c91c5b3..7207a29 100644
+index 05c566c..c732819 100644
 --- a/OptiScaler/NVNGX_Parameter.h
 +++ b/OptiScaler/NVNGX_Parameter.h
 @@ -225,6 +225,8 @@ struct NVNGX_Parameters : public NVSDK_NGX_Parameter
@@ -51,7 +51,7 @@ index c91c5b3..7207a29 100644
 +
      std::vector<std::string> enumerate() const;
  
-   private:
+     /// @brief Sets every value into target with the type it was stored with, except the allocation tracking keys
 diff --git a/OptiScaler/hooks/Vulkan_DeferredEvaluate.cpp b/OptiScaler/hooks/Vulkan_DeferredEvaluate.cpp
 new file mode 100644
 index 0000000..0807b0d
@@ -288,7 +288,7 @@ index 0000000..d6a75e4
 +    static void ForgetFeature(unsigned int handleId);
 +};
 diff --git a/OptiScaler/hooks/VulkanwDx12_Hooks.cpp b/OptiScaler/hooks/VulkanwDx12_Hooks.cpp
-index 374c0a6..e9307ee 100644
+index c34e52f..a841f3f 100644
 --- a/OptiScaler/hooks/VulkanwDx12_Hooks.cpp
 +++ b/OptiScaler/hooks/VulkanwDx12_Hooks.cpp
 @@ -4,6 +4,7 @@
@@ -299,7 +299,7 @@ index 374c0a6..e9307ee 100644
  
  #include <State.h>
  #include <Config.h>
-@@ -1357,6 +1358,7 @@ void Vulkan_wDx12::hk_vkCmdEndRenderPass(VkCommandBuffer commandBuffer)
+@@ -1358,6 +1359,7 @@ void Vulkan_wDx12::hk_vkCmdEndRenderPass(VkCommandBuffer commandBuffer)
  #endif
  
      o_vkCmdEndRenderPass(cmdBuffer);
@@ -307,7 +307,7 @@ index 374c0a6..e9307ee 100644
  }
  
  void Vulkan_wDx12::hk_vkCmdSetDeviceMask(VkCommandBuffer commandBuffer, uint32_t deviceMask)
-@@ -1506,6 +1508,7 @@ void Vulkan_wDx12::hk_vkCmdEndRenderPass2(VkCommandBuffer commandBuffer, const V
+@@ -1507,6 +1509,7 @@ void Vulkan_wDx12::hk_vkCmdEndRenderPass2(VkCommandBuffer commandBuffer, const V
  #endif
  
      o_vkCmdEndRenderPass2(cmdBuffer, pSubpassEndInfo);
@@ -315,7 +315,7 @@ index 374c0a6..e9307ee 100644
  }
  
  void Vulkan_wDx12::hk_vkCmdSetEvent2(VkCommandBuffer commandBuffer, VkEvent event,
-@@ -1775,6 +1778,7 @@ void Vulkan_wDx12::hk_vkCmdEndRendering(VkCommandBuffer commandBuffer)
+@@ -1776,6 +1779,7 @@ void Vulkan_wDx12::hk_vkCmdEndRendering(VkCommandBuffer commandBuffer)
  #endif
  
      o_vkCmdEndRendering(cmdBuffer);
@@ -323,7 +323,7 @@ index 374c0a6..e9307ee 100644
  }
  
  void Vulkan_wDx12::hk_vkCmdSetCullMode(VkCommandBuffer commandBuffer, VkCullModeFlags cullMode)
-@@ -2451,6 +2455,7 @@ void Vulkan_wDx12::hk_vkCmdEndRenderingKHR(VkCommandBuffer commandBuffer)
+@@ -2452,6 +2456,7 @@ void Vulkan_wDx12::hk_vkCmdEndRenderingKHR(VkCommandBuffer commandBuffer)
  #endif
  
      o_vkCmdEndRenderingKHR(cmdBuffer);
@@ -331,7 +331,7 @@ index 374c0a6..e9307ee 100644
  }
  
  void Vulkan_wDx12::hk_vkCmdSetDeviceMaskKHR(VkCommandBuffer commandBuffer, uint32_t deviceMask)
-@@ -2600,6 +2605,7 @@ void Vulkan_wDx12::hk_vkCmdEndRenderPass2KHR(VkCommandBuffer commandBuffer, cons
+@@ -2601,6 +2606,7 @@ void Vulkan_wDx12::hk_vkCmdEndRenderPass2KHR(VkCommandBuffer commandBuffer, cons
  #endif
  
      o_vkCmdEndRenderPass2KHR(cmdBuffer, pSubpassEndInfo);
@@ -339,7 +339,7 @@ index 374c0a6..e9307ee 100644
  }
  
  void Vulkan_wDx12::hk_vkCmdDrawIndirectCountKHR(VkCommandBuffer commandBuffer, VkBuffer buffer, VkDeviceSize offset,
-@@ -6110,6 +6116,7 @@ void Vulkan_wDx12::hk_vkCmdExecuteCommands(VkCommandBuffer commandBuffer, uint32
+@@ -6111,6 +6117,7 @@ void Vulkan_wDx12::hk_vkCmdExecuteCommands(VkCommandBuffer commandBuffer, uint32
      }
  
      o_vkCmdExecuteCommands(cmdBuffer, commandBufferCount, pCommandBuffers);
@@ -347,7 +347,7 @@ index 374c0a6..e9307ee 100644
  }
  
  bool Vulkan_wDx12::RegisterVirtualCommandBuffer(VkCommandBuffer commandBuffer, VkCommandBuffer virtualCommandBuffer)
-@@ -6883,6 +6890,8 @@ VkResult Vulkan_wDx12::hk_vkBeginCommandBuffer(VkCommandBuffer commandBuffer,
+@@ -6890,6 +6897,8 @@ VkResult Vulkan_wDx12::hk_vkBeginCommandBuffer(VkCommandBuffer commandBuffer,
      DiscardPendingInterop(commandBuffer);
      cmdBufferStateTracker.OnBegin(commandBuffer, pBeginInfo);
  
@@ -356,7 +356,7 @@ index 374c0a6..e9307ee 100644
  #ifdef LOG_ALL_RECORDS
      LOG_DEBUG("commandBuffer: {:X}", (size_t) commandBuffer);
  #endif
-@@ -6920,6 +6929,8 @@ VkResult Vulkan_wDx12::hk_vkResetCommandBuffer(VkCommandBuffer commandBuffer, Vk
+@@ -6927,6 +6936,8 @@ VkResult Vulkan_wDx12::hk_vkResetCommandBuffer(VkCommandBuffer commandBuffer, Vk
      DiscardPendingInterop(commandBuffer);
      cmdBufferStateTracker.OnReset(commandBuffer);
  
@@ -365,7 +365,7 @@ index 374c0a6..e9307ee 100644
      return o_vkResetCommandBuffer(commandBuffer, flags);
  }
  
-@@ -6937,6 +6948,9 @@ void Vulkan_wDx12::hk_vkFreeCommandBuffers(VkDevice device, VkCommandPool comman
+@@ -6944,6 +6955,9 @@ void Vulkan_wDx12::hk_vkFreeCommandBuffers(VkDevice device, VkCommandPool comman
      // Notify state tracker before freeing
      cmdBufferStateTracker.OnFreeCommandBuffers(commandPool, commandBufferCount, pCommandBuffers);
  
@@ -376,7 +376,7 @@ index 374c0a6..e9307ee 100644
      o_vkFreeCommandBuffers(device, commandPool, commandBufferCount, pCommandBuffers);
  }
 diff --git a/OptiScaler/inputs/NVNGX_DLSS_Vk.cpp b/OptiScaler/inputs/NVNGX_DLSS_Vk.cpp
-index 73e8111..9077973 100644
+index 28002a1..c651522 100644
 --- a/OptiScaler/inputs/NVNGX_DLSS_Vk.cpp
 +++ b/OptiScaler/inputs/NVNGX_DLSS_Vk.cpp
 @@ -7,6 +7,7 @@
@@ -386,8 +386,8 @@ index 73e8111..9077973 100644
 +#include <hooks/Vulkan_DeferredEvaluate.h>
  #include "NVNGX_Parameter.h"
  #include "proxies/Nvngx_Proxy.h"
- 
-@@ -891,6 +892,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_ReleaseFeature(NVSDK_NGX_Handle*
+ #include "upscalers/UpscalerInstances.h"
+@@ -962,6 +963,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_ReleaseFeature(NVSDK_NGX_Handle*
          return Nvngx_FG::VULKAN_ReleaseFeature(InHandle);
      }
  
@@ -396,7 +396,7 @@ index 73e8111..9077973 100644
      if (!shutdown)
          LOG_INFO("releasing feature with id {0}", handleId);
  
-@@ -1005,6 +1008,12 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_EvaluateFeature(VkCommandBuffer
+@@ -1078,6 +1081,12 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_EvaluateFeature(VkCommandBuffer
          return Nvngx_FG::VULKAN_EvaluateFeature(InCmdList, InFeatureHandle, InParameters, InCallback);
      }
  

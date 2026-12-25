@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: nydal91 <nydal91@hotmail.com>
 Date: Thu, 5 Nov 2026 15:49:02 +0100
-Subject: [PATCH 04/18] Add SGSR 2 upscaler backend for DX12
+Subject: [PATCH 04/19] Add SGSR 2 upscaler backend for DX12
 
 Run the same Convert and Upscale shaders on DX12 and offer sgsr2 as a
 Dx12Upscaler. The constant calculation moves to SGSR2ConstantBuilder so
@@ -35,10 +35,10 @@ Claude-Session: https://claude.ai/code/session_01A9WqnwGsLAcGJXd49N2pes
  create mode 100644 OptiScaler/upscalers/sgsr2/SGSR2Passes_Dx12.h
 
 diff --git a/OptiScaler/OptiTypes.h b/OptiScaler/OptiTypes.h
-index c146c61..df7f59c 100644
+index 9d9f48c..79c1bac 100644
 --- a/OptiScaler/OptiTypes.h
 +++ b/OptiScaler/OptiTypes.h
-@@ -71,7 +71,7 @@ enum class Upscaler
+@@ -72,7 +72,7 @@ enum class Upscaler
  
      DLSSD, // "dlssd", used for the DLSS-D/Ray Reconstruction upscaler+denoiser backend
  
@@ -48,10 +48,10 @@ index c146c61..df7f59c 100644
  };
  
 diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
-index 6933c98..1772b12 100644
+index da87e35..c0eaede 100644
 --- a/OptiScaler/menu/menu_common.cpp
 +++ b/OptiScaler/menu/menu_common.cpp
-@@ -1301,7 +1301,8 @@ void MenuCommon::AddDx11Backends(Upscaler upscaler)
+@@ -1419,7 +1419,8 @@ void MenuCommon::AddDx11Backends(Upscaler upscaler)
  void MenuCommon::AddDx12Backends(Upscaler upscaler)
  {
      RenderUpscalerCombo(API::DX12, upscaler,
@@ -62,10 +62,10 @@ index 6933c98..1772b12 100644
  
  void MenuCommon::AddVulkanBackends(Upscaler upscaler)
 diff --git a/OptiScaler/upscalers/FeatureProvider_Dx12.cpp b/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
-index de71558..2964284 100644
+index a94c9ee..43295d3 100644
 --- a/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
 +++ b/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
-@@ -12,6 +12,7 @@
+@@ -13,6 +13,7 @@
  #include "upscalers/fsr2_212/FSR2Feature_Dx12_212.h"
  #include "upscalers/ffx/FFXFeature_Dx12.h"
  #include "upscalers/xess/XeSSFeature_Dx12.h"
@@ -73,7 +73,7 @@ index de71558..2964284 100644
  #include "FeatureProvider_Dx11.h"
  #include <misc/IdentifyGpu.h>
  #include <misc/CustomProviders.h>
-@@ -45,6 +46,10 @@ bool FeatureProvider_Dx12::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NG
+@@ -46,6 +47,10 @@ bool FeatureProvider_Dx12::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NG
          *feature = std::make_unique<FFXFeatureDx12>(handleId, parameters, custom);
          break;
  
@@ -85,10 +85,10 @@ index de71558..2964284 100644
          if (!custom.empty())
          {
 diff --git a/OptiScaler/upscalers/IFeature_Dx12.cpp b/OptiScaler/upscalers/IFeature_Dx12.cpp
-index 9ed18ca..b40cb74 100644
+index b051bb2..c00f0ac 100644
 --- a/OptiScaler/upscalers/IFeature_Dx12.cpp
 +++ b/OptiScaler/upscalers/IFeature_Dx12.cpp
-@@ -370,7 +370,7 @@ bool IFeature_Dx12::Evaluate(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX
+@@ -372,7 +372,7 @@ bool IFeature_Dx12::Evaluate(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX
  
      // Those upcalers don't have their own sharpness so always need to use RCAS when sharpness is set
      auto upscaler = GetUpscalerType();

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: nydal91 <nydal91@hotmail.com>
 Date: Fri, 6 Nov 2026 12:45:28 +0100
-Subject: [PATCH 12/18] Add SGSR 2 upscaler backend for Vulkan
+Subject: [PATCH 12/19] Add SGSR 2 upscaler backend for Vulkan
 
 Ports the DX11/DX12 backend to Vulkan with the same HLSL. glslang can't
 declare a storage image of unknown format, so build_vk.sh patches the
@@ -34,10 +34,10 @@ Claude-Session: https://claude.ai/code/session_01A9WqnwGsLAcGJXd49N2pes
  create mode 100644 OptiScaler/upscalers/sgsr2/shaders/build_vk.sh
 
 diff --git a/OptiScaler/OptiTypes.h b/OptiScaler/OptiTypes.h
-index df7f59c..0e228c7 100644
+index 79c1bac..e7f7979 100644
 --- a/OptiScaler/OptiTypes.h
 +++ b/OptiScaler/OptiTypes.h
-@@ -71,7 +71,7 @@ enum class Upscaler
+@@ -72,7 +72,7 @@ enum class Upscaler
  
      DLSSD, // "dlssd", used for the DLSS-D/Ray Reconstruction upscaler+denoiser backend
  
@@ -47,10 +47,10 @@ index df7f59c..0e228c7 100644
  };
  
 diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
-index 217b597..bc0792a 100644
+index 33db228..69f4611 100644
 --- a/OptiScaler/menu/menu_common.cpp
 +++ b/OptiScaler/menu/menu_common.cpp
-@@ -1308,8 +1308,8 @@ void MenuCommon::AddDx12Backends(Upscaler upscaler)
+@@ -1426,8 +1426,8 @@ void MenuCommon::AddDx12Backends(Upscaler upscaler)
  void MenuCommon::AddVulkanBackends(Upscaler upscaler)
  {
      RenderUpscalerCombo(API::Vulkan, upscaler,
@@ -62,10 +62,10 @@ index 217b597..bc0792a 100644
  
  // Upscaler for the game's ray reconstruction: DLSSDs first, NVIDIA's then custom ones, regular upscalers after.
 diff --git a/OptiScaler/upscalers/FeatureProvider_Vk.cpp b/OptiScaler/upscalers/FeatureProvider_Vk.cpp
-index 8397714..190339a 100644
+index 2966c6f..f3bed4b 100644
 --- a/OptiScaler/upscalers/FeatureProvider_Vk.cpp
 +++ b/OptiScaler/upscalers/FeatureProvider_Vk.cpp
-@@ -15,6 +15,7 @@
+@@ -16,6 +16,7 @@
  #include "upscalers/ffx/FFXFeature_Vk.h"
  #include "upscalers/xess/XeSSFeature_Vk.h"
  #include "upscalers/ffx/FFXFeature_VkOn12.h"
@@ -73,7 +73,7 @@ index 8397714..190339a 100644
  #include <misc/IdentifyGpu.h>
  #include <misc/CustomProviders.h>
  #include <upscalers/nvngx/Nvngx_RR.h>
-@@ -54,6 +55,10 @@ bool FeatureProvider_Vk::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NGX_
+@@ -55,6 +56,10 @@ bool FeatureProvider_Vk::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NGX_
          *feature = std::make_unique<FFXFeatureVkOn12>(handleId, parameters, custom);
          break;
  
@@ -85,10 +85,10 @@ index 8397714..190339a 100644
          // A custom DLSS doesn't need a DLSS capable GPU
          if (!custom.empty() || (primaryGpu.dlssCapable && state.NVNGX_DLSS_Path.has_value()))
 diff --git a/OptiScaler/upscalers/IFeature_Vk.cpp b/OptiScaler/upscalers/IFeature_Vk.cpp
-index 8756c91..217c24f 100644
+index 689142b..0de5697 100644
 --- a/OptiScaler/upscalers/IFeature_Vk.cpp
 +++ b/OptiScaler/upscalers/IFeature_Vk.cpp
-@@ -110,7 +110,7 @@ bool IFeature_Vk::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter* InP
+@@ -112,7 +112,7 @@ bool IFeature_Vk::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter* InP
          _sharpness = 1.0f;
  
      auto upscaler = GetUpscalerType();

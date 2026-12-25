@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: nydal91 <nydal91@hotmail.com>
 Date: Fri, 6 Nov 2026 05:15:24 +0100
-Subject: [PATCH 07/18] Run XeSS on DX12 under vkd3d-proton below SM 6.4
+Subject: [PATCH 07/19] Run XeSS on DX12 under vkd3d-proton below SM 6.4
 
 vkd3d-proton reports SM 6.0 when the device lacks native 16-bit ops, which
 makes xessD3D12CreateContext fail with Unsupported Device. XeSS still runs
@@ -21,10 +21,10 @@ Claude-Session: https://claude.ai/code/session_01A9WqnwGsLAcGJXd49N2pes
  5 files changed, 45 insertions(+), 4 deletions(-)
 
 diff --git a/OptiScaler/hooks/D3D12_Hooks.cpp b/OptiScaler/hooks/D3D12_Hooks.cpp
-index 5358ebd..877cab8 100644
+index 01234ab..3dfadae 100644
 --- a/OptiScaler/hooks/D3D12_Hooks.cpp
 +++ b/OptiScaler/hooks/D3D12_Hooks.cpp
-@@ -70,6 +70,7 @@ static PFN_CreateUnorderedAccessView o_CreateUnorderedAccessView = nullptr;
+@@ -71,6 +71,7 @@ static PFN_CreateUnorderedAccessView o_CreateUnorderedAccessView = nullptr;
  static PFN_CreateRenderTargetView o_CreateRenderTargetView = nullptr;
  static PFN_CheckFeatureSupport o_CheckFeatureSupport = nullptr;
  static thread_local bool _hideMinPrecision16 = false;
@@ -32,7 +32,7 @@ index 5358ebd..877cab8 100644
  static PFN_CreateCommittedResource o_CreateCommittedResource = nullptr;
  static PFN_CreatePlacedResource o_CreatePlacedResource = nullptr;
  static PFN_SetResidencyPriority o_SetResidencyPriority = nullptr;
-@@ -1267,6 +1268,7 @@ static void RestoreBindings(ID3D12GraphicsCommandList* cmdList, const RootBindin
+@@ -1261,6 +1262,7 @@ static void RestoreBindings(ID3D12GraphicsCommandList* cmdList, const RootBindin
  }
  
  void D3D12Hooks::SetHideMinPrecision16(bool enable) { _hideMinPrecision16 = enable; }
@@ -40,7 +40,7 @@ index 5358ebd..877cab8 100644
  
  void D3D12Hooks::SetRootSignatureTracking(bool enable) { t_upscalerActive = !enable; }
  
-@@ -1833,6 +1835,18 @@ static HRESULT hkCheckFeatureSupport(ID3D12Device* device, D3D12_FEATURE Feature
+@@ -1801,6 +1803,18 @@ static HRESULT hkCheckFeatureSupport(ID3D12Device* device, D3D12_FEATURE Feature
  {
      auto result = o_CheckFeatureSupport(device, Feature, pFeatureSupportData, FeatureSupportDataSize);
  
@@ -60,10 +60,10 @@ index 5358ebd..877cab8 100644
          IdentifyGpu::getPrimaryGpu().d3d12IsVkd3dProton)
      {
 diff --git a/OptiScaler/hooks/D3D12_Hooks.h b/OptiScaler/hooks/D3D12_Hooks.h
-index b56d1b5..85b2297 100644
+index e5e0eec..fcb8bce 100644
 --- a/OptiScaler/hooks/D3D12_Hooks.h
 +++ b/OptiScaler/hooks/D3D12_Hooks.h
-@@ -29,6 +29,17 @@ class D3D12Hooks
+@@ -30,6 +30,17 @@ class D3D12Hooks
      // the device lacks native 16-bit ops. Hides 16-bit precision from CheckFeatureSupport on the CALLING
      // THREAD in that case, so FSR 2.x falls back to its FP32 shaders.
      static void SetHideMinPrecision16(bool enable);
@@ -82,10 +82,10 @@ index b56d1b5..85b2297 100644
  
  class ScopedHideMinPrecision16
 diff --git a/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp b/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
-index 76f18d0..50cef9f 100644
+index c46cba8..b69531f 100644
 --- a/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
 +++ b/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
-@@ -591,6 +591,18 @@ static Upscaler GetUpscalerBackend()
+@@ -594,6 +594,18 @@ static Upscaler GetUpscalerBackend()
          return Upscaler::DLSS;
      }
  

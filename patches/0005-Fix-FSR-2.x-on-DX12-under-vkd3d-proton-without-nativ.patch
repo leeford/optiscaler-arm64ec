@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: nydal91 <nydal91@hotmail.com>
 Date: Thu, 5 Nov 2026 21:40:22 +0100
-Subject: [PATCH 05/18] Fix FSR 2.x on DX12 under vkd3d-proton without native
+Subject: [PATCH 05/19] Fix FSR 2.x on DX12 under vkd3d-proton without native
  16-bit ops
 
 FSR 2.1 and 2.2 select their FP16 shaders from MinPrecisionSupport alone.
@@ -24,10 +24,10 @@ Claude-Session: https://claude.ai/code/session_01A9WqnwGsLAcGJXd49N2pes
  4 files changed, 41 insertions(+), 3 deletions(-)
 
 diff --git a/OptiScaler/hooks/D3D12_Hooks.cpp b/OptiScaler/hooks/D3D12_Hooks.cpp
-index 872e351..0cd92af 100644
+index 75476e6..c7bc4c8 100644
 --- a/OptiScaler/hooks/D3D12_Hooks.cpp
 +++ b/OptiScaler/hooks/D3D12_Hooks.cpp
-@@ -69,6 +69,7 @@ static PFN_CreateShaderResourceView o_CreateShaderResourceView = nullptr;
+@@ -70,6 +70,7 @@ static PFN_CreateShaderResourceView o_CreateShaderResourceView = nullptr;
  static PFN_CreateUnorderedAccessView o_CreateUnorderedAccessView = nullptr;
  static PFN_CreateRenderTargetView o_CreateRenderTargetView = nullptr;
  static PFN_CheckFeatureSupport o_CheckFeatureSupport = nullptr;
@@ -35,7 +35,7 @@ index 872e351..0cd92af 100644
  static PFN_CreateCommittedResource o_CreateCommittedResource = nullptr;
  static PFN_CreatePlacedResource o_CreatePlacedResource = nullptr;
  static PFN_SetResidencyPriority o_SetResidencyPriority = nullptr;
-@@ -1265,6 +1266,8 @@ static void RestoreBindings(ID3D12GraphicsCommandList* cmdList, const RootBindin
+@@ -1259,6 +1260,8 @@ static void RestoreBindings(ID3D12GraphicsCommandList* cmdList, const RootBindin
      }
  }
  
@@ -44,7 +44,7 @@ index 872e351..0cd92af 100644
  void D3D12Hooks::SetRootSignatureTracking(bool enable) { t_upscalerActive = !enable; }
  
  bool D3D12Hooks::CanRestoreRootSignature(ID3D12GraphicsCommandList* cmdList)
-@@ -1830,6 +1833,21 @@ static HRESULT hkCheckFeatureSupport(ID3D12Device* device, D3D12_FEATURE Feature
+@@ -1798,6 +1801,21 @@ static HRESULT hkCheckFeatureSupport(ID3D12Device* device, D3D12_FEATURE Feature
  {
      auto result = o_CheckFeatureSupport(device, Feature, pFeatureSupportData, FeatureSupportDataSize);
  
@@ -66,7 +66,7 @@ index 872e351..0cd92af 100644
      if (Config::Instance()->UESpoofIntelAtomics64.value_or_default() && Feature == D3D12_FEATURE_D3D12_OPTIONS9 &&
          device == _intelD3D12Device)
      {
-@@ -2366,6 +2384,10 @@ static HRESULT hkD3D12GetInterface(REFCLSID rclsid, REFIID riid, void** ppvDebug
+@@ -2336,6 +2354,10 @@ static HRESULT hkD3D12GetInterface(REFCLSID rclsid, REFIID riid, void** ppvDebug
  
  static void HookToDevice(ID3D12Device* InDevice)
  {
@@ -77,7 +77,7 @@ index 872e351..0cd92af 100644
      if (InDevice == nullptr)
          return;
  
-@@ -2444,13 +2466,13 @@ static void HookToDevice(ID3D12Device* InDevice)
+@@ -2414,13 +2436,13 @@ static void HookToDevice(ID3D12Device* InDevice)
          if (o_SetResidencyPriority != nullptr)
              DetourAttach(&(PVOID&) o_SetResidencyPriority, hkSetResidencyPriority);
  
@@ -95,10 +95,10 @@ index 872e351..0cd92af 100644
                  DetourAttach(&(PVOID&) o_CreateCommittedResource, hkCreateCommittedResource);
  
 diff --git a/OptiScaler/hooks/D3D12_Hooks.h b/OptiScaler/hooks/D3D12_Hooks.h
-index 14aec74..b56d1b5 100644
+index 65a434a..e5e0eec 100644
 --- a/OptiScaler/hooks/D3D12_Hooks.h
 +++ b/OptiScaler/hooks/D3D12_Hooks.h
-@@ -24,4 +24,16 @@ class D3D12Hooks
+@@ -25,4 +25,16 @@ class D3D12Hooks
      static void RestoreRoot(ID3D12GraphicsCommandList* cmdList);
      static bool IsForcedHDRBuffer(ID3D12Resource* resource);
      static DXGI_FORMAT ForcedHDRFormat();
@@ -116,7 +116,7 @@ index 14aec74..b56d1b5 100644
 +    ~ScopedHideMinPrecision16() { D3D12Hooks::SetHideMinPrecision16(false); }
  };
 diff --git a/OptiScaler/upscalers/fsr2/FSR2Feature_Dx12.cpp b/OptiScaler/upscalers/fsr2/FSR2Feature_Dx12.cpp
-index ea53a7b..f99cbda 100644
+index 5127c09..bd20b3b 100644
 --- a/OptiScaler/upscalers/fsr2/FSR2Feature_Dx12.cpp
 +++ b/OptiScaler/upscalers/fsr2/FSR2Feature_Dx12.cpp
 @@ -2,6 +2,7 @@
@@ -127,7 +127,7 @@ index ea53a7b..f99cbda 100644
  
  using namespace OptiMath;
  
-@@ -437,6 +438,7 @@ bool FSR2FeatureDx12::InitFSR2(const NVSDK_NGX_Parameter* InParameters)
+@@ -442,6 +443,7 @@ bool FSR2FeatureDx12::InitFSR2(const NVSDK_NGX_Parameter* InParameters)
          LOG_DEBUG("ffxFsr2ContextCreate!");
  
          ScopedSkipHeapCapture skipHeapCapture {};
@@ -136,7 +136,7 @@ index ea53a7b..f99cbda 100644
  
          if (ret != FFX_OK)
 diff --git a/OptiScaler/upscalers/fsr2_212/FSR2Feature_Dx12_212.cpp b/OptiScaler/upscalers/fsr2_212/FSR2Feature_Dx12_212.cpp
-index 5b3b83d..90c6353 100644
+index ab86ae3..487b201 100644
 --- a/OptiScaler/upscalers/fsr2_212/FSR2Feature_Dx12_212.cpp
 +++ b/OptiScaler/upscalers/fsr2_212/FSR2Feature_Dx12_212.cpp
 @@ -2,6 +2,7 @@
@@ -147,7 +147,7 @@ index 5b3b83d..90c6353 100644
  
  using namespace OptiMath;
  
-@@ -446,6 +447,7 @@ bool FSR2FeatureDx12_212::InitFSR2(const NVSDK_NGX_Parameter* InParameters)
+@@ -448,6 +449,7 @@ bool FSR2FeatureDx12_212::InitFSR2(const NVSDK_NGX_Parameter* InParameters)
          LOG_DEBUG("ffxFsr2ContextCreate!");
  
          ScopedSkipHeapCapture skipHeapCapture {};

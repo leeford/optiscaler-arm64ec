@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: nydal91 <nydal91@hotmail.com>
 Date: Fri, 6 Nov 2026 13:42:43 +0100
-Subject: [PATCH 14/18] Add SGSR 1 upscaler backend for DX11, DX12 and Vulkan
+Subject: [PATCH 14/19] Add SGSR 1 upscaler backend for DX11, DX12 and Vulkan
 
 Compute port of Snapdragon GSR 1's RGBA mode, sharing one shader between
 FXC and glslang. It follows the frame's jitter and keeps HDR scene color
@@ -68,10 +68,10 @@ index 690911d..e7f9ffc 100644
  /OptiScaler/upscalers/sgsr2/generated/*.h
 +/OptiScaler/upscalers/sgsr1/generated/*.h
 diff --git a/OptiScaler/OptiTypes.cpp b/OptiScaler/OptiTypes.cpp
-index 5ea4292..5991fbc 100644
+index 783b71b..22be535 100644
 --- a/OptiScaler/OptiTypes.cpp
 +++ b/OptiScaler/OptiTypes.cpp
-@@ -85,6 +85,9 @@ std::string UpscalerDisplayName(Upscaler upscaler, API api)
+@@ -87,6 +87,9 @@ std::string UpscalerDisplayName(Upscaler upscaler, API api)
      case Upscaler::DLSSD:
          return "DLSSD";
  
@@ -81,7 +81,7 @@ index 5ea4292..5991fbc 100644
      case Upscaler::SGSR2:
          return "SGSR 2";
      }
-@@ -127,6 +130,7 @@ std::string UpscalerShortName(Upscaler upscaler)
+@@ -129,6 +132,7 @@ std::string UpscalerShortName(Upscaler upscaler)
      case Upscaler::DLSSD:
          return "DLSSD";
  
@@ -90,10 +90,10 @@ index 5ea4292..5991fbc 100644
          return "SGSR";
      }
 diff --git a/OptiScaler/OptiTypes.h b/OptiScaler/OptiTypes.h
-index 0e228c7..af53a7f 100644
+index e7f7979..091a2d1 100644
 --- a/OptiScaler/OptiTypes.h
 +++ b/OptiScaler/OptiTypes.h
-@@ -71,6 +71,8 @@ enum class Upscaler
+@@ -72,6 +72,8 @@ enum class Upscaler
  
      DLSSD, // "dlssd", used for the DLSS-D/Ray Reconstruction upscaler+denoiser backend
  
@@ -102,7 +102,7 @@ index 0e228c7..af53a7f 100644
      SGSR2, // "sgsr2", Snapdragon Game Super Resolution 2, native DX11, DX12 and Vulkan
      Reset
  };
-@@ -92,6 +94,7 @@ template <> struct EnumConfig<Upscaler>
+@@ -93,6 +95,7 @@ template <> struct EnumConfig<Upscaler>
          { Upscaler::FFX_on12, "fsr31_12" }, // From before FSR 3.1 got renamed to FFX
          { Upscaler::DLSSD, "dlssd" },
          { Upscaler::SGSR2, "sgsr2" },
@@ -111,10 +111,10 @@ index 0e228c7..af53a7f 100644
  };
  
 diff --git a/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp b/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp
-index 3e9c9a6..3a47412 100644
+index ea8ad9d..87e10be 100644
 --- a/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp
 +++ b/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp
-@@ -814,7 +814,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_EvaluateFeature(ID3D11DeviceConte
+@@ -817,7 +817,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_EvaluateFeature(ID3D11DeviceConte
      auto upscaler = deviceContext->GetUpscalerType();
      if (!upscaleResult && !deviceContext->IsInited() &&
          (upscaler == Upscaler::XeSS || upscaler == Upscaler::XeSS_on12 || upscaler == Upscaler::DLSS ||
@@ -125,10 +125,10 @@ index 3e9c9a6..3a47412 100644
          ImGui::InsertNotification({ ImGuiToastType::Error, 10000, "Upscaler failed to run!" });
          state.newBackend = Upscaler::FSR22;
 diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
-index bc0792a..6abfaab 100644
+index 69f4611..72d8d18 100644
 --- a/OptiScaler/menu/menu_common.cpp
 +++ b/OptiScaler/menu/menu_common.cpp
-@@ -1293,23 +1293,24 @@ void MenuCommon::RenderUpscalerCombo(const API api, Upscaler currentUpscaler, co
+@@ -1411,23 +1411,24 @@ void MenuCommon::RenderUpscalerCombo(const API api, Upscaler currentUpscaler, co
  void MenuCommon::AddDx11Backends(Upscaler upscaler)
  {
      RenderUpscalerCombo(API::DX11, upscaler,
@@ -161,7 +161,7 @@ index bc0792a..6abfaab 100644
  }
  
  // Upscaler for the game's ray reconstruction: DLSSDs first, NVIDIA's then custom ones, regular upscalers after.
-@@ -7435,8 +7436,8 @@ void MenuCommon::RenderActiveImageSettings(RenderMenuContext& ctx)
+@@ -8070,8 +8071,8 @@ void MenuCommon::RenderActiveImageSettings(RenderMenuContext& ctx)
          // xess or dlss version >= 2.5.1
          constexpr feature_version requiredDlssVersion = { 2, 5, 1 };
          const bool isDlss = currentBackend == Upscaler::DLSS || currentBackend == Upscaler::DLSS_on12;
@@ -173,10 +173,10 @@ index bc0792a..6abfaab 100644
          // Determine current mode for the dropdown
          bool currentRcasEnabled = config->RcasEnabled.value_or(rcasEnabled);
 diff --git a/OptiScaler/upscalers/FeatureProvider_Dx11.cpp b/OptiScaler/upscalers/FeatureProvider_Dx11.cpp
-index f32bc53..e18405f 100644
+index 2433e08..124dca6 100644
 --- a/OptiScaler/upscalers/FeatureProvider_Dx11.cpp
 +++ b/OptiScaler/upscalers/FeatureProvider_Dx11.cpp
-@@ -16,6 +16,7 @@
+@@ -17,6 +17,7 @@
  #include "upscalers/ffx/FFXFeature_Dx11On12.h"
  #include "upscalers/xess/XeSSFeature_Dx11.h"
  #include "upscalers/xess/XeSSFeature_Dx11on12.h"
@@ -184,7 +184,7 @@ index f32bc53..e18405f 100644
  #include "upscalers/sgsr2/SGSR2Feature_Dx11.h"
  #include <misc/IdentifyGpu.h>
  #include <misc/CustomProviders.h>
-@@ -62,6 +63,10 @@ bool FeatureProvider_Dx11::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NG
+@@ -63,6 +64,10 @@ bool FeatureProvider_Dx11::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NG
          *feature = std::make_unique<FFXFeatureDx11on12>(handleId, parameters, custom);
          break;
  
@@ -196,10 +196,10 @@ index f32bc53..e18405f 100644
          *feature = std::make_unique<SGSR2FeatureDx11>(handleId, parameters);
          break;
 diff --git a/OptiScaler/upscalers/FeatureProvider_Dx12.cpp b/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
-index 2964284..c86322c 100644
+index 43295d3..f1e35de 100644
 --- a/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
 +++ b/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
-@@ -12,6 +12,7 @@
+@@ -13,6 +13,7 @@
  #include "upscalers/fsr2_212/FSR2Feature_Dx12_212.h"
  #include "upscalers/ffx/FFXFeature_Dx12.h"
  #include "upscalers/xess/XeSSFeature_Dx12.h"
@@ -207,7 +207,7 @@ index 2964284..c86322c 100644
  #include "upscalers/sgsr2/SGSR2Feature_Dx12.h"
  #include "FeatureProvider_Dx11.h"
  #include <misc/IdentifyGpu.h>
-@@ -46,6 +47,10 @@ bool FeatureProvider_Dx12::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NG
+@@ -47,6 +48,10 @@ bool FeatureProvider_Dx12::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NG
          *feature = std::make_unique<FFXFeatureDx12>(handleId, parameters, custom);
          break;
  
@@ -219,10 +219,10 @@ index 2964284..c86322c 100644
          *feature = std::make_unique<SGSR2FeatureDx12>(handleId, parameters);
          break;
 diff --git a/OptiScaler/upscalers/FeatureProvider_Vk.cpp b/OptiScaler/upscalers/FeatureProvider_Vk.cpp
-index 190339a..70559ec 100644
+index f3bed4b..743d3e7 100644
 --- a/OptiScaler/upscalers/FeatureProvider_Vk.cpp
 +++ b/OptiScaler/upscalers/FeatureProvider_Vk.cpp
-@@ -15,6 +15,7 @@
+@@ -16,6 +16,7 @@
  #include "upscalers/ffx/FFXFeature_Vk.h"
  #include "upscalers/xess/XeSSFeature_Vk.h"
  #include "upscalers/ffx/FFXFeature_VkOn12.h"
@@ -230,7 +230,7 @@ index 190339a..70559ec 100644
  #include "upscalers/sgsr2/SGSR2Feature_Vk.h"
  #include <misc/IdentifyGpu.h>
  #include <misc/CustomProviders.h>
-@@ -55,6 +56,10 @@ bool FeatureProvider_Vk::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NGX_
+@@ -56,6 +57,10 @@ bool FeatureProvider_Vk::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NGX_
          *feature = std::make_unique<FFXFeatureVkOn12>(handleId, parameters, custom);
          break;
  
@@ -242,10 +242,10 @@ index 190339a..70559ec 100644
          *feature = std::make_unique<SGSR2FeatureVk>(handleId, parameters);
          break;
 diff --git a/OptiScaler/upscalers/IFeature_Dx11.cpp b/OptiScaler/upscalers/IFeature_Dx11.cpp
-index 72e1a46..cd99813 100644
+index cb24659..432f983 100644
 --- a/OptiScaler/upscalers/IFeature_Dx11.cpp
 +++ b/OptiScaler/upscalers/IFeature_Dx11.cpp
-@@ -169,7 +169,7 @@ bool IFeature_Dx11::Evaluate(ID3D11DeviceContext* InDeviceContext, NVSDK_NGX_Par
+@@ -171,7 +171,7 @@ bool IFeature_Dx11::Evaluate(ID3D11DeviceContext* InDeviceContext, NVSDK_NGX_Par
  
      // Those upcalers don't have their own sharpness so always need to use RCAS when sharpness is set
      auto upscaler = GetUpscalerType();
@@ -255,10 +255,10 @@ index 72e1a46..cd99813 100644
  
      if (!useRcas)
 diff --git a/OptiScaler/upscalers/IFeature_Dx12.cpp b/OptiScaler/upscalers/IFeature_Dx12.cpp
-index b40cb74..831ea3a 100644
+index c00f0ac..ee0d7ec 100644
 --- a/OptiScaler/upscalers/IFeature_Dx12.cpp
 +++ b/OptiScaler/upscalers/IFeature_Dx12.cpp
-@@ -370,7 +370,7 @@ bool IFeature_Dx12::Evaluate(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX
+@@ -372,7 +372,7 @@ bool IFeature_Dx12::Evaluate(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX
  
      // Those upcalers don't have their own sharpness so always need to use RCAS when sharpness is set
      auto upscaler = GetUpscalerType();
@@ -268,10 +268,10 @@ index b40cb74..831ea3a 100644
  
      if (!useRcas)
 diff --git a/OptiScaler/upscalers/IFeature_Vk.cpp b/OptiScaler/upscalers/IFeature_Vk.cpp
-index 217c24f..6f287fe 100644
+index 0de5697..b65f33f 100644
 --- a/OptiScaler/upscalers/IFeature_Vk.cpp
 +++ b/OptiScaler/upscalers/IFeature_Vk.cpp
-@@ -110,7 +110,7 @@ bool IFeature_Vk::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter* InP
+@@ -112,7 +112,7 @@ bool IFeature_Vk::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter* InP
          _sharpness = 1.0f;
  
      auto upscaler = GetUpscalerType();

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Lee Ford <472320+leeford@users.noreply.github.com>
 Date: Sat, 7 Nov 2026 22:06:36 +0000
-Subject: [PATCH 17/18] Skip the gdi32 D3DKMTQueryAdapterInfo hook on ARM64EC
+Subject: [PATCH 17/19] Skip the gdi32 D3DKMTQueryAdapterInfo hook on ARM64EC
 
 clang-cl compiles hkD3DKMTQueryAdapterInfo to a single BRK #1 for
 ARM64EC, so the first call through the detour raises an illegal
@@ -18,7 +18,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 9 insertions(+)
 
 diff --git a/OptiScaler/hooks/Gdi32_Hooks.h b/OptiScaler/hooks/Gdi32_Hooks.h
-index a6d0a02..d8bf493 100644
+index b00326f..6f0dd3c 100644
 --- a/OptiScaler/hooks/Gdi32_Hooks.h
 +++ b/OptiScaler/hooks/Gdi32_Hooks.h
 @@ -106,6 +106,15 @@ static void hookGdi32()

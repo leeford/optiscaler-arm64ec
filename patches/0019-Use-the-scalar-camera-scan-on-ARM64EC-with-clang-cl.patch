@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: optiscaler-arm64ec <optiscaler-arm64ec@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 15:06:04 +0000
+Subject: [PATCH 19/19] Use the scalar camera scan on ARM64EC with clang-cl
+
+clang-cl predefines _M_X64 on ARM64EC, so camera_scan_core.cpp took its SSE2
+path and included emmintrin.h, whose x86 builtins clang does not provide for
+ARM64EC (MSVC emulates them). The scalar loops after each SSE block already
+handle every element, so skip the SSE blocks there.
+---
+ OptiScaler/low_latency/input/camera_scan_core.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/OptiScaler/low_latency/input/camera_scan_core.cpp b/OptiScaler/low_latency/input/camera_scan_core.cpp
+index da8eca7..7dcaa59 100644
+--- a/OptiScaler/low_latency/input/camera_scan_core.cpp
++++ b/OptiScaler/low_latency/input/camera_scan_core.cpp
+@@ -8,7 +8,8 @@
+ #include <limits>
+ #include <unordered_map>
+ 
+-#if defined(_M_X64) || defined(__SSE2__)
++// clang-cl defines _M_X64 on ARM64EC but has no SSE there (MSVC emulates it); use the scalar loops.
++#if (defined(_M_X64) || defined(__SSE2__)) && !(defined(__clang__) && defined(_M_ARM64EC))
+ #include <emmintrin.h>
+ #define CAMSCAN_SSE2 1
+ #endif
