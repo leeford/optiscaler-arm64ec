@@ -1,6 +1,6 @@
 # optiscaler-arm64ec: notes for Claude Code sessions
 
-Owner: leeford. Target: a Snapdragon handheld running Armada OS (Fedora
+Owner: leeford. Target: an AYN Odin 3 (Snapdragon 8 Elite, Hexagon HTP v79) running Armada OS (Fedora
 bootc, SteamOS-like). Games run under Proton ARM64 (Wine ARM64EC) + FEX + Turnip.
 The owner works on Fedora and prefers bash over PowerShell. README.md covers usage;
 this file covers state and decisions.
@@ -31,6 +31,10 @@ plugin installs. `.github/workflows/sync-build.yml` does it daily on ubuntu-24.0
   the newest first-parent upstream commit they apply to (`FALLBACK=1` in
   `prepare-source.sh`, binary search from `patches/BASE`), notes it as held back, and
   skips publishing if that commit and repo revision are already released.
+- Alerting: a conflict marks the run failed (last step, after any held-back publish) so
+  GitHub's failed-run notification fires, and the issue mentions `@<repo owner>` when
+  opened, when the failing patch or breaking commit changes, and weekly while open. It
+  does not comment again for a new upstream commit with the same conflict.
 - `patches/BASE` is the upstream commit the series applies on. `prepare-source.sh`
   applies it there, then rebases onto the target; `refresh-patches.sh --export` updates it.
 - Patches never touch `OptiScaler.ini` (upstream edits it almost daily, so it
@@ -63,6 +67,9 @@ plugin installs. `.github/workflows/sync-build.yml` does it daily on ubuntu-24.0
   to a lone `BRK #1`, so D3D11 games died at launch (illegal instruction at
   `dxgi.dll+0x8312C` in the d94fb15 build). Root cause in clang not yet found; mainline
   added the hook on 2026-10-05, after Sloptiscaler's base, which is why that build is fine.
+- Wine can crash on start (`free(): invalid pointer`) in some cloud sandboxes, so fxc
+  cannot run there. For a local compile check, configure with `-DOPTI_FXC=<stub>` that
+  writes placeholder headers; CI on ubuntu-24.04 runs the real fxc.
 - CI scripts run under `set -o pipefail`: never pipe into `grep -q` (broken pipe fails it).
 
 ## Decky plugin
@@ -76,15 +83,18 @@ clone of the fork.
 
 ## Open items
 
-1. First GitHub Actions run (started 2026-11-07): confirm it publishes a release.
-2. Fork justradical/decky-optiscaler-arm64ec to leeford, apply `decky-plugin/` patches, push.
-3. Hand test on the handheld: overlay on Insert, SGSR 2 / FSR selectable, and
+1. Hand test on the handheld: overlay on Insert, SGSR 2 / FSR selectable, and
    10-launch boot reliability vs Sloptiscaler (which boots ~1 in 10). Collect
    OptiScaler.log from any failed launch.
-4. Later: build FSR 2/3 libs from source; optional Windows/MSVC A/B build;
+2. NPU upscaling: see `docs/npu-plan.md` (DroidDeck's QNN upscaler, seam protocol, phased
+   plan). First step is checking on the device that Armada exposes FastRPC/CDSP.
+3. Later: build FSR 2/3 libs from source; optional Windows/MSVC A/B build;
    maybe HelixSR integration (closed-source x64 DLL under a no-redistribution
    licence: would need porting HelixSR-Scaler's GPL integration as a patch and
    the user installing HelixSR themselves; first check its speed test on Adreno).
+
+Done: first Actions release (2026-11-07); plugin fork leeford/decky-optiscaler-arm64ec
+carries the `decky-plugin/` patches on main.
 
 ## Suspected cause of Sloptiscaler's boot failures (unconfirmed)
 
