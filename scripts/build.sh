@@ -38,7 +38,12 @@ if [ ! -f "$stamp" ]; then
 fi
 cp "$here"/prebuilt/fsr-arm64ec/*.lib "$DEPS/lib/"
 # Import libraries only (x64 COFF import entries, which ARM64EC links against).
-cp "$SRC/OptiScaler/library/vulkan/vulkan-1.lib" "$SRC/OptiScaler/library/d3dx/d3dx11.lib" "$DEPS/lib/"
+cp "$SRC/OptiScaler/library/vulkan/vulkan-1.lib" "$DEPS/lib/"
+# Mainline dropped D3DX11 on 2026-12-14; older upstream commits (held-back builds) still link it.
+rm -f "$DEPS/lib/d3dx11.lib"
+if [ -f "$SRC/OptiScaler/library/d3dx/d3dx11.lib" ]; then
+  cp "$SRC/OptiScaler/library/d3dx/d3dx11.lib" "$DEPS/lib/"
+fi
 
 echo "== include case fixes"
 P=$SRC/OptiScaler E=$SRC/external

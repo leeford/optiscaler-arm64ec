@@ -120,11 +120,15 @@ target_link_directories(OptiScaler PRIVATE "${OPTI_DEPS}/lib")
 target_link_libraries(OptiScaler PRIVATE
   # Lowercase: lld-link looks names up case-sensitively and xwin provides lowercase.
   winhttp windowsapp dbghelp dxgi d3d11 d3d12 vulkan-1 dxguid d3dcompiler delayimp
-  freetype detours d3dx11
+  freetype detours
   ffx_fsr2_api_arm64ec ffx_fsr2_api_dx11_arm64ec ffx_fsr2_api_dx12_arm64ec ffx_fsr2_api_vk_arm64ec
   ffx_fsr2_212_api_dx12_arm64ec ffx_fsr2_212_api_vk_arm64ec ffx_fsr2_212_api_arm64ec
   ffx_backend_dx11_arm64ec ffx_fsr3_arm64ec ffx_fsr3upscaler_arm64ec
   ffx_opticalflow_arm64ec ffx_frameinterpolation_arm64ec)
+# Mainline dropped D3DX11 on 2026-12-14; link it only for upstream commits that ship it.
+if(EXISTS "${OPTI_DEPS}/lib/d3dx11.lib")
+  target_link_libraries(OptiScaler PRIVATE d3dx11)
+endif()
 target_link_options(OptiScaler PRIVATE
   /OPT:REF /OPT:ICF /INCREMENTAL:NO /SUBSYSTEM:WINDOWS
   /DELAYLOAD:vulkan-1.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:d3d12.dll /DELAYLOAD:D3DCOMPILER_47.dll
