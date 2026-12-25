@@ -92,14 +92,32 @@ jobs:
             echo
             echo "To fix: run \`scripts/refresh-patches.sh\` locally, resolve, commit the updated \`patches/\`."
           } > issue.md
+          owner="@${{ github.repository_owner }}"
+          # What identifies the problem: the failing patch and the first commit it breaks on.
+          key=$(grep -E '^Failing patch:|^First upstream commit' src.conflicts.md | sed -E 's/ \(.*//' || true)
           open=$(gh issue list --label "$CONFLICT_LABEL" --state open --json number -q '.[0].number')
-          if [ -n "$open" ]; then
-            # The nightly retries the same upstream commit; only report a new one.
-            seen=$(gh issue view "$open" --json body,comments -q '.body, .comments[].body')
-            grep -qF "${{ steps.decide.outputs.upstream }}" <<<"$seen" || gh issue comment "$open" --body-file issue.md
-          else
+          if [ -z "$open" ]; then
+            { echo "$owner the nightly needs attention."; echo; cat issue.md; } > new.md
             gh issue create --label "$CONFLICT_LABEL" \
-              --title "Patch series conflicts with mainline ${{ steps.decide.outputs.upstream }}" --body-file issue.md
+              --title "Patch series conflicts with mainline ${{ steps.decide.outputs.upstream }}" --body-file new.md
+            exit 0
+          fi
+          # Comment only when the problem changed, or weekly while it stays unfixed.
+          last=$(gh issue view "$open" --json body,comments -q '[.body] + [.comments[].body] | last')
+          last_at=$(gh issue view "$open" --json createdAt,comments -q '[.createdAt] + [.comments[].createdAt] | last')
+          age_days=$(( ( $(date -u +%s) - $(date -u -d "$last_at" +%s) ) / 86400 ))
+          same=true
+          while IFS= read -r line; do
+            [ -z "$line" ] || grep -qF -- "$line" <<<"$last" || same=false
+          done <<<"$key"
+          if [ "$same" = false ]; then
+            { echo "$owner the conflict changed."; echo; cat issue.md; } > comment.md
+            gh issue comment "$open" --body-file comment.md
+          elif [ "$age_days" -ge 7 ]; then
+            { echo "$owner reminder: the nightly has been held back for a week or more."; echo; cat issue.md; } > comment.md
+            gh issue comment "$open" --body-file comment.md
+          else
+            echo "Same conflict as reported $age_days day(s) ago; not commenting again."
           fi
 
       # A held-back build can land on the same upstream commit as the last release.
@@ -153,3 +171,11 @@ jobs:
           for n in $(gh issue list --label "$CONFLICT_LABEL" --state open --json number -q '.[].number'); do
             gh issue close "$n" --comment "Patches apply and build again on upstream ${{ steps.decide.outputs.upstream }}."
           done
+
+      # A held-back nightly still publishes, but the run fails so GitHub's
+      # "workflow run failed" notification reaches the owner.
+      - name: Fail while the nightly is held back
+        if: always() && hashFiles('src.conflicts.md') != ''
+        run: |
+          echo "::error::The patch series conflicts with mainline; see the upstream-conflict issue."
+          exit 1
