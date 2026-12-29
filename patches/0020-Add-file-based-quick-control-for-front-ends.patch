@@ -1,0 +1,283 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lee Ford <472320+leeford@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 16:38:32 +0000
+Subject: [PATCH] Add file-based quick control for front ends
+
+The Decky plugin cannot drive the overlay, so OptiScaler reads the chosen
+upscaler from OptiScaler.upscaler beside the DLL and writes what it is doing
+to OptiScaler.status once a second.
+---
+ OptiScaler/menu/menu_common.cpp   |   3 +
+ OptiScaler/menu/quick_control.cpp | 226 ++++++++++++++++++++++++++++++
+ OptiScaler/menu/quick_control.h   |   8 ++
+ 3 files changed, 237 insertions(+)
+ create mode 100644 OptiScaler/menu/quick_control.cpp
+ create mode 100644 OptiScaler/menu/quick_control.h
+
+diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
+index 961acf3..745db39 100644
+--- a/OptiScaler/menu/menu_common.cpp
++++ b/OptiScaler/menu/menu_common.cpp
+@@ -1,6 +1,7 @@
+ #include "pch.h"
+ #include "menu_common.h"
+ #include "PresentRateMeter.h"
++#include "quick_control.h"
+ #include <inputs/FG/XeFG_Inputs_Dx12.h>
+ 
+ #include "input/input_system.h"
+@@ -2587,6 +2588,8 @@ void MenuCommon::UpdateRenderTiming(RenderMenuContext& ctx)
+         frameRate = 1000.0 / frameTime;
+     }
+ 
++    QuickControl::Tick();
++
+     ctx.fgOutputFrameTimeMs = fgOutputPresentRate.FrameTime(now);
+ 
+     state.gameFrameRate.SetEnabled(state.activeFgInput != FGInput::NoFG);
+diff --git a/OptiScaler/menu/quick_control.cpp b/OptiScaler/menu/quick_control.cpp
+new file mode 100644
+index 0000000..eda6505
+--- /dev/null
++++ b/OptiScaler/menu/quick_control.cpp
+@@ -0,0 +1,226 @@
++#include "pch.h"
++#include "quick_control.h"
++
++#include <Config.h>
++#include <State.h>
++#include <Util.h>
++#include <upscalers/IFeature.h>
++#include <upscalers/ffx/FFXFeature.h>
++#include <misc/CustomProviders.h>
++
++#include <algorithm>
++#include <fstream>
++#include <string>
++#include <vector>
++
++namespace
++{
++// The upscalers the overlay offers per API, less the ones that need an NVIDIA or Intel GPU.
++std::vector<Upscaler> Options(API api)
++{
++    using enum Upscaler;
++
++    switch (api)
++    {
++    case API::DX11:
++        return { SGSR1, SGSR2, FSR22, FSR31, XeSS_on12, FSR21_on12, FSR22_on12, FFX_on12 };
++    case API::DX12:
++        return { SGSR1, SGSR2, FSR21, FSR22, FFX, XeSS };
++    case API::Vulkan:
++        return { SGSR1, SGSR2, FSR21, FSR22, FFX, XeSS, FSR21_on12, FFX_on12 };
++    default:
++        return {};
++    }
++}
++
++const char* InputName(ApiUpscalerInput input)
++{
++    using enum ApiUpscalerInput;
++
++    switch (input)
++    {
++    case DLSS_DX11:
++    case DLSS_DX12:
++    case DLSS_VK:
++        return "DLSS";
++    case DLSSD_DX12:
++    case DLSSD_VK:
++        return "DLSS Ray Reconstruction";
++    case XeSS_DX11:
++    case XeSS_DX12:
++    case XeSS_VK:
++        return "XeSS";
++    case FFX_DX12:
++    case FFX_VK:
++        return "FSR 3.1+";
++    case FSR3_DX12:
++        return "FSR 3";
++    case FSR20_DX12:
++    case FSR2X_DX11:
++    case FSR2X_DX12:
++    case FSR2X_VK:
++    case FSR2_TinyTina:
++        return "FSR 2";
++    default:
++        return "";
++    }
++}
++
++std::string ReadRequest(const std::filesystem::path& file)
++{
++    std::ifstream in(file);
++    std::string code;
++    in >> code;
++    return code;
++}
++
++// The FSR versions behind the running FFX upscaler, nullptr for every other upscaler.
++const State::FfxVersionList* Versions(Upscaler upscaler, API api)
++{
++    auto& state = State::Instance();
++
++    if (!CustomProviders::Selected(api, upscaler).empty())
++        return nullptr;
++
++    if (upscaler == Upscaler::FFX_on12 || (upscaler == Upscaler::FFX && api == API::DX12))
++    {
++        FFXFeature::EnsureVersionsDx12();
++        return &state.ffxUpscalerVersionsDx12;
++    }
++
++    if (upscaler == Upscaler::FFX && api == API::Vulkan)
++    {
++        FFXFeature::EnsureVersionsVulkan();
++        return &state.ffxUpscalerVersionsVk;
++    }
++
++    return nullptr;
++}
++} // namespace
++
++void QuickControl::Tick()
++{
++    static double nextRun = 0.0;
++    static std::string applied;
++    static std::string appliedVersion;
++    static std::string appliedOverlay;
++
++    const double now = Util::MillisecondsNow();
++
++    if (now < nextRun)
++        return;
++
++    nextRun = now + 1000.0;
++
++    auto& state = State::Instance();
++    const auto folder = Util::DllPath().parent_path();
++    const API api = state.api != API::NotSelected ? state.api : state.swapchainApi;
++    const auto options = Options(api);
++    auto* feature = state.currentFeature;
++
++    auto* config = Config::Instance();
++
++    // The built-in FPS readout, with the line showing render and output size.
++    const auto overlayRequest = ReadRequest(folder / L"OptiScaler.overlay");
++
++    if (overlayRequest != appliedOverlay && (overlayRequest == "on" || overlayRequest == "off"))
++    {
++        config->ShowFps = overlayRequest == "on";
++
++        if (overlayRequest == "on")
++        {
++            config->FpsOverlayType = FpsOverlay_Simple;
++            config->FpsOverlayShowRatio = true;
++        }
++
++        appliedOverlay = overlayRequest;
++    }
++
++    // A request is applied once, so a later change made in the overlay stands.
++    const auto request = ReadRequest(folder / L"OptiScaler.upscaler");
++
++    if (feature != nullptr && request != applied && !state.rrHandles.contains(feature->Handle()->Id))
++    {
++        for (auto upscaler : options)
++        {
++            if (EnumToCode(upscaler) != request)
++                continue;
++
++            if (upscaler != feature->GetUpscalerType())
++            {
++                state.newBackend = upscaler;
++
++                for (auto& change : state.changeBackend)
++                    change.second = true;
++            }
++
++            applied = request;
++            break;
++        }
++    }
++
++    // Same once-only rule for the FSR version, which only exists once an FFX upscaler is running.
++    const State::FfxVersionList* versions = nullptr;
++    const auto versionRequest = ReadRequest(folder / L"OptiScaler.ffxversion");
++
++    if (feature != nullptr && !state.rrHandles.contains(feature->Handle()->Id))
++        versions = Versions(feature->GetUpscalerType(), api);
++
++    auto& index = config->FfxUpscalerIndex;
++
++    if (versions != nullptr && versionRequest != appliedVersion)
++    {
++        for (int n = 0; n < static_cast<int>(versions->names.size()); n++)
++        {
++            if (versionRequest != versions->names[n])
++                continue;
++
++            if (n != index.value_or_default())
++            {
++                index = n;
++                state.newBackend = feature->GetUpscalerType();
++
++                for (auto& change : state.changeBackend)
++                    change.second = true;
++            }
++
++            appliedVersion = versionRequest;
++            break;
++        }
++    }
++
++    std::ofstream out(folder / L"OptiScaler.status", std::ios::trunc);
++
++    out << "input=" << InputName(state.currentInputApiName) << '\n';
++
++    if (feature != nullptr)
++    {
++        out << "upscaler=" << EnumToCode(feature->GetUpscalerType()) << '\n'
++            << "render=" << feature->RenderWidth() << 'x' << feature->RenderHeight() << '\n'
++            << "output=" << feature->TargetWidth() << 'x' << feature->TargetHeight() << '\n';
++    }
++
++    if (versions != nullptr && !versions->names.empty())
++    {
++        const int current = index.value_or_default();
++
++        if (current >= 0 && current < static_cast<int>(versions->names.size()))
++            out << "version=" << versions->names[current] << '\n';
++
++        out << "versions=";
++
++        for (auto version : versions->names)
++            out << version << ',';
++
++        out << '\n';
++    }
++
++    out << "overlay=" << (config->ShowFps.value_or_default() ? "on" : "off") << '\n';
++
++    out << "options=";
++
++    for (auto upscaler : options)
++        out << EnumToCode(upscaler) << ',';
++
++    out << '\n';
++}
+diff --git a/OptiScaler/menu/quick_control.h b/OptiScaler/menu/quick_control.h
+new file mode 100644
+index 0000000..71d84ce
+--- /dev/null
++++ b/OptiScaler/menu/quick_control.h
+@@ -0,0 +1,8 @@
++#pragma once
++
++// File-based control for front ends that cannot drive the overlay (the Decky plugin).
++namespace QuickControl
++{
++// Call once per presented frame.
++void Tick();
++} // namespace QuickControl
